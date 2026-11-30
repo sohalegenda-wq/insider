@@ -10,7 +10,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "ftcl-insider"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "482733ee-32f2-4b2f-a66c-e5ce17bd6b1f"
 migrations_dir = "migrations"
 
 [triggers]
