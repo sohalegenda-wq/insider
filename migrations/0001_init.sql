@@ -13,3 +13,8 @@ CREATE TABLE IF NOT EXISTS admin_actions(id INTEGER PRIMARY KEY AUTOINCREMENT,ac
 INSERT OR IGNORE INTO clubs(name,short_name,city) VALUES('Карловы-Вары','KV','Чехия'),('Westerdam','WST','Нидерланды'),('Nordvik FC','NFC','Норвегия');
 INSERT OR IGNORE INTO rankings(position,club,points,updated_at) VALUES(1,'Карловы-Вары',0,CURRENT_TIMESTAMP),(2,'Westerdam',0,CURRENT_TIMESTAMP),(3,'Nordvik FC',0,CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO settings(key,value) VALUES('channel_id',''),('tg_offset','0');
+
+INSERT OR IGNORE INTO posts(id,title,slug,excerpt,body,category,image_url,status,created_at,published_at) VALUES
+('demo-1','FTCL INSIDER начинает работу','ftcl-insider-start','ТЕСТОВЫЙ МАТЕРИАЛ. Демонстрация редакционной ленты.','Это демонстрационный материал FTCL INSIDER. Замените его реальной новостью через административную панель.','news','','published',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+('demo-2','Power Ranking: стартовая таблица','power-ranking-start','ТЕСТОВЫЙ МАТЕРИАЛ. Стартовая таблица клубов.','Стартовый рейтинг демонстрационный. Обновите позиции и очки в панели редакции.','ranking','','published',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP),
+('demo-3','Трансферная лента открыта','transfer-window-open','ТЕСТОВЫЙ МАТЕРИАЛ. Раздел трансферов.','Здесь будут публиковаться подтверждённые переходы и редакционные инсайды. Данная запись создана для демонстрации.','transfers','','published',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP);
