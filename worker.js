@@ -19,7 +19,35 @@ if(text==="/submit"){await env.DB.prepare("INSERT INTO submissions(user_id,usern
 if(text==="/admin"){if(String(from)!==String(env.ADMIN_ID)){await reply(env,chat,"Доступ запрещён.");return}const code=String(Math.floor(100000+Math.random()*900000));await env.DB.prepare("INSERT OR REPLACE INTO admin_codes(id,code_hash,expires_at) VALUES(1,?,?)").bind(await hash(code),Date.now()+300000).run();await reply(env,chat,"Код входа в панель (действует 5 минут): <code>"+code+"</code>\nОткройте /admin на сайте.");return}
 const waiting=await env.DB.prepare("SELECT id FROM submissions WHERE user_id=? AND status='new' AND body='Ожидает сообщение' ORDER BY id DESC LIMIT 1").bind(String(from)).first();if(waiting){await env.DB.prepare("UPDATE submissions SET body=?,status='submitted' WHERE id=?").bind(text,waiting.id).run();await reply(env,chat,"Заявка отправлена редакции. Спасибо.");if(String(env.ADMIN_ID)!==String(chat))await reply(env,env.ADMIN_ID,"Новая заявка от @"+esc(m.from.username||"пользователь")+":\n"+esc(text));}
 }
-async function poll(env){if(await setting(env.DB,"polling_initialized")!=="1"){await tg(env,"deleteWebhook",{drop_pending_updates:false});await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('polling_initialized','1')").run()}const row=await env.DB.prepare("SELECT value FROM settings WHERE key='tg_offset'").first();const offset=Number(row?.value||0);const updates=await tg(env,"getUpdates",{offset,timeout:0,limit:50,allowed_updates:["message"]});for(const u of updates){const exists=await env.DB.prepare("SELECT status FROM telegram_updates WHERE update_id=?").bind(u.update_id).first();if(exists?.status==="done")continue;await env.DB.prepare("INSERT OR IGNORE INTO telegram_updates(update_id,status,received_at) VALUES(?,'processing',?)").bind(u.update_id,now()).run();try{await handleUpdate(env,u);await env.DB.prepare("UPDATE telegram_updates SET status='done',processed_at=? WHERE update_id=?").bind(now(),u.update_id).run();await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('tg_offset',?)").bind(String(u.update_id+1)).run()}catch(e){console.error("update",u.update_id,e);break}}}
+async function webhookSecret(env){return await hash(env.BOT_TOKEN+":ftcl-insider-webhook")}
+async function ensureWebhook(env,origin){
+  if(!env.BOT_TOKEN||!env.DB)return;
+  const target=origin+"/telegram/webhook";
+  if(await setting(env.DB,"telegram_webhook_url")===target)return;
+  await tg(env,"setWebhook",{url:target,secret_token:await webhookSecret(env),allowed_updates:["message"]});
+  await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('telegram_webhook_url',?)").bind(target).run();
+  console.log("Telegram webhook configured:",target);
+}
+async function receiveWebhook(req,env){
+  if(req.method!=="POST")return new Response("Method not allowed",{status:405});
+  const supplied=req.headers.get("X-Telegram-Bot-Api-Secret-Token")||"";
+  if(!supplied||supplied!==await webhookSecret(env))return new Response("Forbidden",{status:403});
+  let update;
+  try{update=await req.json()}catch{return new Response("Bad Request",{status:400})}
+  if(!update||!Number.isInteger(update.update_id))return new Response("Bad Request",{status:400});
+  const old=await env.DB.prepare("SELECT status FROM telegram_updates WHERE update_id=?").bind(update.update_id).first();
+  if(old?.status==="done")return new Response("OK");
+  await env.DB.prepare("INSERT OR IGNORE INTO telegram_updates(update_id,status,received_at) VALUES(?,'processing',?)").bind(update.update_id,now()).run();
+  try{
+    await handleUpdate(env,update);
+    await env.DB.prepare("UPDATE telegram_updates SET status='done',processed_at=? WHERE update_id=?").bind(now(),update.update_id).run();
+    return new Response("OK");
+  }catch(e){
+    console.error("webhook update failed",update.update_id,e);
+    await env.DB.prepare("UPDATE telegram_updates SET status='error' WHERE update_id=?").bind(update.update_id).run();
+    return new Response("Internal Server Error",{status:500});
+  }
+}
 async function api(req,env,url){const db=env.DB,p=url.pathname,method=req.method;if(!db)return json({error:"D1 binding DB is missing"},503);
 if(p==="/api/health")return json({ok:true,service:"FTCL INSIDER",time:now()});
 if(p==="/api/login"&&method==="POST"){const {code}=await req.json();const row=await db.prepare("SELECT code_hash,expires_at FROM admin_codes WHERE id=1").first();if(!row||row.expires_at<Date.now()||await hash(String(code||""))!==row.code_hash)return json({error:"Неверный или просроченный код"},401);await db.prepare("DELETE FROM admin_codes WHERE id=1").run();const payload=btoa(JSON.stringify({id:String(env.ADMIN_ID),exp:Date.now()+86400000})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");const sig=await sign(payload,env);return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json","set-cookie":"ftcl_admin="+payload+"."+sig+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400",...cors}})}
@@ -40,4 +68,4 @@ if(p==="/api/clubs")return json((await db.prepare("SELECT * FROM clubs ORDER BY 
 if(p==="/api/matches")return json((await db.prepare("SELECT * FROM matches ORDER BY starts_at DESC LIMIT 30").all()).results);
 if(p==="/api/transfers")return json((await db.prepare("SELECT * FROM posts WHERE category='transfers' AND status='published' ORDER BY published_at DESC").all()).results);
 return json({error:"Not found"},404)}
-export default {async fetch(req,env){const url=new URL(req.url);if(req.method==="OPTIONS")return new Response(null,{headers:cors});if(url.pathname.startsWith("/api/")){try{return await api(req,env,url)}catch(e){console.error(e);return json({error:e.message||"Internal error"},500)}}return env.ASSETS.fetch(req)},async scheduled(event,env,ctx){ctx.waitUntil(poll(env).catch(e=>console.error("polling failed",e)))}};
+export default {async fetch(req,env){const url=new URL(req.url);if(url.pathname==="/telegram/webhook")return receiveWebhook(req,env);if(req.method==="OPTIONS")return new Response(null,{headers:cors});try{await ensureWebhook(env,url.origin)}catch(e){console.error("webhook setup failed",e)}if(url.pathname.startsWith("/api/")){try{return await api(req,env,url)}catch(e){console.error(e);return json({error:e.message||"Internal error"},500)}}return env.ASSETS.fetch(req)}};
