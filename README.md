@@ -16,10 +16,10 @@ Cloudflare аккаунт, Telegram-бот от @BotFather, GitHub. Обязат
 2. Откройте базу → Console → вставьте содержимое `migrations/0001_init.sql` → Execute.
 3. В `wrangler.toml` замените `REPLACE_WITH_D1_DATABASE_ID` на Database ID из карточки D1.
 4. Workers & Pages → Create application → Connect to Git → выберите `sohalegenda-wq/insider`. Build command не нужен; если форма требует, оставьте пустой. Deploy command: `npx wrangler deploy`.
-5. В настройках Worker → Settings → Bindings добавьте D1 database binding с Variable name `DB`, выберите `ftcl-insider`. Assets binding `ASSETS` задан конфигурацией.
+5. Binding `DB` уже описан в `wrangler.toml`; после замены `database_id` Wrangler подключит D1 при деплое. `ASSETS` также задан в конфигурации. Не создавайте второй binding с тем же именем вручную.
 6. Settings → Variables and Secrets → Add → Secret: `BOT_TOKEN`; добавьте Secret или Text `ADMIN_ID` со своим числовым Telegram ID. Не публикуйте токен.
-7. Settings → Triggers → Cron Triggers → добавьте `* * * * *`. Если триггер уже создан из wrangler.toml, повторно добавлять не надо.
-8. Deploy / Redeploy. Откройте URL Worker.
+7. Cron `* * * * *` уже описан в `wrangler.toml` и будет установлен при деплое. Проверяйте его в Settings → Triggers → Cron Triggers; не добавляйте второй такой же триггер.
+8. В Workers Builds оставьте Build command пустым, Deploy command — `npx wrangler deploy` (значение по умолчанию). Save and Deploy. Откройте URL Worker.
 
 ## iPhone
 Откройте GitHub в Safari, репозиторий и файл `wrangler.toml`, нажмите Edit (карандаш), замените D1 ID и Commit changes. Затем откройте dash.cloudflare.com в Safari и выполните шаги 1, 4–8. SQL вставляется в D1 → Console. Для удобства включите в Safari «Запросить настольный веб-сайт».
